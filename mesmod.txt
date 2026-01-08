@@ -1,0 +1,496 @@
+#include <iostream>
+#include <fstream>
+#include "message.h"
+#include "user.h"
+#include "messagingModule.h"
+#include <sstream>
+#include<algorithm>
+#include "loginPage.h"
+#include "validation.h"
+
+using namespace std;
+
+vector<message> messagingModule::allMessages;
+vector<message> messagingModule::allAnnouncements;
+
+void messagingModule::sendMessage(user &currentUser, unordered_map<string, user> &users, string id) {
+    string rec, body;
+    bool isPriv;
+    vector<string> vectorRec;
+
+    if (id == "private") {
+        isPriv=true;
+        while (true) {
+            cout << "Enter recipient username (0 to cancel): ";
+            getline(cin, rec);
+
+            if (rec == "0") {
+                cout << "Message cancelled.\n";
+                return;
+            }
+            if (rec == currentUser.getUsername()) {
+                cout << "The user may not be the recipient\n";
+                continue;
+            }
+
+            auto it = users.find(rec);
+            if (it == users.end()) {
+                cout << "User does not exist. Try again.\n";
+            } else {
+                vectorRec.push_back(rec);
+                break;
+            }
+        }
+    }
+    else if (id == "group") {
+        isPriv=false;
+        cout << "Enter recipient usernames one by one (type 'finish' to stop, '0' to cancel):\n";
+        while (true) {
+            cout << "Recipient username: ";
+            getline(cin, rec);
+
+            if (rec == "0") {
+                cout << "Message cancelled.\n";
+                return;
+            }
+            if (rec == "finish") break;
+
+            if (rec == currentUser.getUsername()) {
+                cout << "The user may not be the recipient\n";
+                continue;
+            }
+            if (find(vectorRec.begin(), vectorRec.end(), rec) != vectorRec.end()) {
+                cout << "Recipient already added.\n";
+                continue;
+            }
+
+            auto it = users.find(rec);
+            if (it == users.end()) {
+                cout << "User does not exist. Try again.\n";
+                continue;
+            }
+
+            const vector<string> &tempConns = currentUser.getConnections();
+            if (find(tempConns.begin(), tempConns.end(), rec) == tempConns.end()) {
+                cout << "User is not in Personal Connections.\n";
+                continue;
+            }
+
+            vectorRec.push_back(rec);
+        }
+
+        if (vectorRec.empty()) {
+            cout << "No recipients added. Message cancelled.\n";
+            return;
+        }
+    }
+
+    // Ask for message body
+    do {
+        cout << "Enter message body:\n";
+        getline(cin, body);
+        if (body.empty()) cout << "Message cannot be empty.\n";
+    } while (body.empty());
+
+    // Create message object
+    message tempMessage(currentUser.getUsername(), vectorRec, body);
+    tempMessage.setIsPrivate(isPriv);
+
+    ofstream messFile("messages.txt", ios::app);
+    if (messFile.is_open()) {
+        messFile << tempMessage.messageToFile() << endl;
+        messFile.close();
+        cout << "Message sent!\n";
+    } else {
+        cerr << "Error opening messages.txt for writing.\n";
+    }
+}
+
+void messagingModule::announceMessage(user &currentUser) {
+    std::string body;
+
+    // Ask for announcement body
+    do {
+        std::cout << "Enter announcement message (0 to cancel):\n";
+        std::getline(std::cin, body);
+
+        if (body == "0") {
+            std::cout << "Announcement cancelled.\n";
+            return;
+        }
+
+        if (body.empty()) {
+            std::cout << "Announcement cannot be empty.\n";
+        }
+    } while (body.empty());
+
+    // Create announcement message
+    message announcement(currentUser.getUsername(), body);
+
+    // Save to announcements file
+    std::ofstream file("announcements.txt", std::ios::app);
+    if (file.is_open()) {
+        file << announcement.messageToFile() << std::endl;
+        file.close();
+        std::cout << "Announcement posted successfully!\n";
+    } else {
+        std::cerr << "Error opening announcements.txt\n";
+    }
+}
+
+void messagingModule::loadAnnouncements() {
+    allAnnouncements.clear();
+
+    string line, sndr, body, space;
+
+    ifstream annFile("announcements.txt", std::ios::in);
+    if (annFile.is_open()) {
+        while (getline(annFile, line)) {
+            stringstream ss(line);
+
+            getline(ss, sndr, '|');
+            getline(ss, space, '|');
+            getline(ss, body, '|');
+
+            message tempAnnouncement(sndr, body);
+            allAnnouncements.push_back(tempAnnouncement);
+        }
+        annFile.close();
+    }
+}
+
+void messagingModule::loadMessages() {
+        allMessages.clear();
+        string line,sndr,rec,body,isPriv;
+
+        ifstream messFile("messages.txt", std::ios::in);
+        if (messFile.is_open()) {
+            while (getline(messFile, line)) {
+                    stringstream ss(line);
+                    vector<string> vectorRec;
+                    getline(ss, sndr, '|');
+                    getline(ss, rec, '|');
+                    getline(ss, body, '|');
+                    getline(ss, isPriv, '|');
+
+
+                    stringstream cs(rec);
+                    string r;
+                    while (getline(cs, r, ',')) {
+                            if (!r.empty()) {
+                                    vectorRec.push_back(r);
+                            }
+                    }
+                    message tempMessage(sndr,vectorRec,body);
+                    tempMessage.setIsPrivate(stringToBool(isPriv));
+                    tempMessage.printMessage();
+                    allMessages.push_back(tempMessage);
+            }
+        }
+        messFile.close();
+}
+
+void messagingModule::viewPrivateInbox(user &currentUser) {
+    std::vector<message> inbox;
+    std::vector<std::string> senders;
+
+
+    for (auto it : allMessages) {
+
+        if (it.getIsPrivate()&&find(it.getRecipients().begin(),
+                      it.getRecipients().end(),
+                      currentUser.getUsername()) != it.getRecipients().end()) {
+                            inbox.push_back(it);
+                      }
+        for (auto it:inbox) {
+            for (auto it2 : it.getRecipients()) {
+                cout << it2 << endl;
+            }
+
+        }
+
+        if (std::find(senders.begin(), senders.end(), it.getSender()) == senders.end()) {
+            senders.push_back(it.getSender());
+        }
+    }
+
+    if (senders.empty()) {
+        std::cout << "Inbox is empty.\n";
+        return;
+    }
+
+    // Display unique senders
+    std::cout << "\nInbox:\n";
+    for (size_t i = 0; i < senders.size(); ++i) {
+        std::cout << i + 1 << ". " << senders[i] << '\n';
+    }
+
+    int choice;
+    std::cout << "Choose a sender (0 to cancel): ";
+    std::cin >> choice;
+    std::cin.ignore();
+
+    if (choice == 0) {
+        std::cout << "Cancelled.\n";
+        return;
+    }
+
+    if (choice < 1 || choice > static_cast<int>(senders.size())) {
+        std::cout << "Invalid choice.\n";
+        return;
+    }
+
+    std::string target = senders[choice - 1];
+
+    // Display messages ONLY from that sender TO this user
+    std::cout << "\nMessages from " << target << ":\n";
+    for (auto i : inbox) {
+        if (i.getSender() == target) {
+            std::cout << "[" << target << "] " << i.getBody() << '\n';
+        }
+    }
+
+    char action;
+    std::cout << "\n0. Back\n1. Reply\nChoose an option: ";
+    std::cin >> action;
+    std::cin.ignore();
+
+    if (action == '1') {
+        reply(currentUser.getUsername(), {target}, true);
+    }
+}
+
+bool sameGroup(const std::vector<std::string> &a,
+               const std::vector<std::string> &b) {
+    if (a.size() != b.size()) return false;
+    return std::equal(a.begin(), a.end(), b.begin());
+}
+
+void messagingModule::viewGroupInbox(user &currentUser) {
+    std::vector<message> inbox;
+    std::vector<std::vector<std::string>> groups;
+
+    // Collect group messages
+    for (auto &msg : allMessages) {
+        if (!msg.getIsPrivate() &&
+            std::find(msg.getRecipients().begin(),
+                      msg.getRecipients().end(),
+                      currentUser.getUsername()) != msg.getRecipients().end()) {
+
+            inbox.push_back(msg);
+
+            std::vector<std::string> group = msg.getRecipients();
+            std::sort(group.begin(), group.end());
+
+            bool exists = false;
+            for (auto &g : groups) {
+                if (sameGroup(g, group)) {
+                    exists = true;
+                    break;
+                }
+            }
+
+            if (!exists) {
+                groups.push_back(group);
+            }
+        }
+    }
+
+    if (groups.empty()) {
+        std::cout << "No group messages.\n";
+        return;
+    }
+
+    // Display groups
+    std::cout << "\n=== Group Inbox ===\n";
+    for (size_t i = 0; i < groups.size(); ++i) {
+        std::cout << i + 1 << ". ";
+        for (size_t j = 0; j < groups[i].size(); ++j) {
+            std::cout << groups[i][j];
+            if (j + 1 < groups[i].size()) std::cout << ",";
+        }
+        std::cout << '\n';
+    }
+
+    // Choose group
+    int choice;
+    std::cout << "Choose a group (0 to cancel): ";
+    std::cin >> choice;
+    std::cin.ignore();
+
+    if (choice == 0 || choice < 1 || choice > groups.size()) {
+        std::cout << "Cancelled.\n";
+        return;
+    }
+
+    std::vector<std::string> selectedGroup = groups[choice - 1];
+
+    // Display messages in the group
+    std::cout << "\n=== Group Messages ===\n";
+    for (auto &msg : inbox) {
+        std::vector<std::string> msgGroup = msg.getRecipients();
+        std::sort(msgGroup.begin(), msgGroup.end());
+
+        if (sameGroup(msgGroup, selectedGroup)) {
+            std::cout << "[" << msg.getSender() << "] "
+                      << msg.getBody() << '\n';
+        }
+    }
+
+    // Reply option
+    char action;
+    std::cout << "\n0. Back\n1. Reply\nChoose an option: ";
+    std::cin >> action;
+    std::cin.ignore();
+
+    if (action == '1') {
+        reply(currentUser.getUsername(), selectedGroup, false);
+    }
+}
+
+void messagingModule::reply(string sender, vector<string> recipients,bool b) {
+    string body;
+    do {
+        cout << "Enter message body:\n";
+        getline(cin, body);
+        if (body.empty()) cout << "Message cannot be empty.\n";
+    } while (body.empty());
+
+    // Create message object
+    message tempMessage(sender, recipients, body);
+    tempMessage.setIsPrivate(b);
+
+    ofstream messFile("messages.txt", ios::app);
+    if (messFile.is_open()) {
+        messFile << tempMessage.messageToFile() << endl;
+        messFile.close();
+        cout << "Reply sent!\n";
+    } else {
+        cerr << "Error opening messages.txt for writing.\n";
+    }
+}
+
+
+
+void messagingModule::run(user &currentUser, unordered_map<string,user> &users){
+        char choice;
+        bool loggedIn = true;
+
+
+
+        do {
+                loadMessages();
+                loadAnnouncements();
+                // Display the menu
+                std::cout << "\n=== User Module ===\n";
+                std::cout << "Welcome, " << currentUser.getName() << "! Choose an option:\n";
+                std::cout << "1. Compose Message\n";
+                std::cout << "2. Inbox\n";
+                std::cout << "3. Sent\n";
+                std::cout << "4. View Announcements\n";
+                std::cout << "5. Modify Personal Contents\n";
+                std::cout << "6. Modify Account Security\n";
+                std::cout << "7. Modify Personal Connections\n";
+                std::cout << "8. Browse Users\n";
+                std::cout << "9. Log Out\n";
+                std::cout << "Enter your choice (1-9): ";
+
+                cin>>choice;
+                cin.ignore();
+
+                // Switch on the character
+                switch (choice) {
+                        case '1': {
+                            bool messaging = true;
+                            char inChoice;
+                            while (messaging) {
+                                cout << "\n=== Messaging Menu ===\n";
+                                cout << "1. Send Private Message\n";
+                                cout << "2. Send Group Message\n";
+                                cout << "3. Send Announcement\n";
+                                cout << "0. Back to Main Menu\n";
+                                cout << "Choose an option: ";
+                                cin>>inChoice;
+                                cin.ignore();
+                                switch (inChoice) {
+                                    case '1':
+                                        sendMessage(currentUser, users,"private");  // private message
+                                        break;
+                                    case '2':
+                                        sendMessage(currentUser, users, "group");  // group message
+                                        break;
+                                    case '3':
+                                        announceMessage(currentUser);  // announcement
+                                        break;
+                                    case '0':
+                                        messaging = false;  // exit messaging menu
+                                        break;
+                                    default:
+                                        cout << "Invalid choice. Please enter 0-3.\n";
+                                        break;
+                                }
+                            }
+                        }
+                                break;
+                    case '2': {   // Inbox
+                        bool inboxMenu = true;
+                        char inboxChoice;
+
+                        while (inboxMenu) {
+                            cout << "\n=== Inbox Menu ===\n";
+                            cout << "1. View Private Messages\n";
+                            cout << "2. View Group Messages\n";
+                            cout << "0. Back to Main Menu\n";
+                            cout << "Choose an option: ";
+
+                            cin >> inboxChoice;
+                            cin.ignore();
+
+                            switch (inboxChoice) {
+                                case '1':
+                                    viewPrivateInbox(currentUser);
+                                    break;
+
+                                case '2':
+                                    viewGroupInbox(currentUser);
+                                    break;
+
+                                case '0':
+                                    inboxMenu = false;
+                                    break;
+
+                                default:
+                                    cout << "Invalid choice. Please enter 0–2.\n";
+                                    break;
+                            }
+                        }
+                        break;
+                    }
+                        case '3':
+                                // Sent
+                                break;
+                        case '4':
+                                // View Announcements
+                                break;
+                        case '5':
+                                // Modify Personal Contents
+                                break;
+                        case '6':
+                                // Modify Account Security
+                                break;
+                        case '7':
+                                // Modify Personal Connections
+                                break;
+                        case '8':
+                                // Browse Users
+                                break;
+                        case '9':
+                                // Log Out
+                                loggedIn = false;
+                                break;
+                        default:
+                                std::cout << "Invalid choice. Please enter a number from 1 to 9.\n";
+                                break;
+                }
+        } while (loggedIn);
+}

@@ -1,0 +1,3 @@
+C:/Users/ACER/CLionP/tempoproj/cmake-build-debug/CMakeFiles/tempoproj.dir
+C:/Users/ACER/CLionP/tempoproj/cmake-build-debug/CMakeFiles/edit_cache.dir
+C:/Users/ACER/CLionP/tempoproj/cmake-build-debug/CMakeFiles/rebuild_cache.dir
